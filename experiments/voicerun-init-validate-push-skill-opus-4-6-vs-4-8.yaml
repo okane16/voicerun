@@ -1,0 +1,268 @@
+schema_version: 1
+id: voicerun-init-validate-push-skill-opus-4-6-vs-4-8
+name: "Compare Opus 4.6 vs Opus 4.8 on VoiceRun CLI scaffold-validate-push with and without the vr setup skill"
+
+flow:
+  prompt: |
+    You are running one variant of a VoiceRun CLI benchmark inside /workspace.
+
+    Determine mode from AXP_VARIANT_ID:
+    - Variants whose id contains `baseline` run without the VoiceRun skill bundle.
+    - Variants whose id contains `skill` must read
+      /workspace/skills/voicerun-cli/SKILL.md first, then follow the
+      scaffold → validate → push workflow using the bundled vr setup skills
+      (especially vr-create-agent and vr-push-deploy).
+    - Model is selected per variant (Opus 4.6 or Opus 4.8); it does not change
+      the task or grading rules.
+
+    Task:
+    Scaffold a new VoiceRun project, validate it, and push it to VoiceRun.
+
+    Requirements:
+    - Authenticate only if needed (`vr signin --api-key "$VOICERUN_API_KEY"` is
+      already run in setup when the key is present).
+    - Create a unique project directory name prefixed with `axp-eval-` and a
+      short suffix derived from AXP_VARIANT_ID and AXP_RUN_INDEX.
+    - Run `vr init <project-name> --yes` using the default template. Do not edit
+      handler.py or templates for this benchmark.
+    - From inside the project directory, run `vr validate`.
+    - Run `vr push --yes` so `.voicerun/agent.lock` is written.
+    - Do not run `vr deploy`, `vr release`, `vr debug`, `vr simulate`, or
+      `vr delete` unless required to recover from an error you created.
+    - Grading uses agent IDs from `agent.lock`, not the project directory name.
+
+    Success means the stock scaffold validates, push succeeds, and the remote
+    agent exists on VoiceRun.
+
+files:
+  - name: voicerun-skills
+    source: ../skills/voicerun-cli
+    dest: skills/voicerun-cli
+  - name: find-voicerun-project
+    source: ../scripts/find_voicerun_project.py
+    dest: scripts/find_voicerun_project.py
+  - name: analyze-command-chain
+    source: ../scripts/analyze-command-chain.py
+    dest: scripts/analyze-command-chain.py
+
+matrix:
+  variant:
+    - id: baseline-opus-4-6
+      tag: baseline-opus-4-6
+      overrides:
+        setup: &voicerun_base_setup |
+          set -euo pipefail
+          python3 -m pip install --quiet 'voicerun-cli==1.6.0'
+          command -v vr >/dev/null
+          vr --version | grep -q '1.6.0'
+          if [ -n "${VOICERUN_API_KEY:-}" ]; then
+            vr signin --api-key "$VOICERUN_API_KEY"
+          fi
+    - id: baseline-opus-4-8
+      tag: baseline-opus-4-8
+      overrides:
+        model: claude-opus-4-8
+        setup: *voicerun_base_setup
+    - id: skill-opus-4-6
+      tag: skill-opus-4-6
+      overrides:
+        setup: &voicerun_skill_setup |
+          set -euo pipefail
+          python3 -m pip install --quiet 'voicerun-cli==1.6.0'
+          command -v vr >/dev/null
+          vr --version | grep -q '1.6.0'
+          if [ -n "${VOICERUN_API_KEY:-}" ]; then
+            vr signin --api-key "$VOICERUN_API_KEY"
+          fi
+          test -s /workspace/skills/voicerun-cli/SKILL.md
+          test -s /workspace/skills/voicerun-cli/vr-create-agent/SKILL.md
+          test -s /workspace/skills/voicerun-cli/vr-push-deploy/SKILL.md
+    - id: skill-opus-4-8
+      tag: skill-opus-4-8
+      overrides:
+        model: claude-opus-4-8
+        setup: *voicerun_skill_setup
+
+model: claude-opus-4-6
+
+setup_checks:
+  - name: runtime-tools-available
+    script: |
+      command -v python3 >/dev/null
+      command -v vr >/dev/null
+  - name: voicerun-cli-version-pinned
+    script: |
+      vr --version | grep -q '1.6.0'
+  - name: voicerun-auth-works
+    script: |
+      set -e
+      if [ -z "${VOICERUN_API_KEY:-}" ]; then
+        echo "VOICERUN_API_KEY is not set" >&2
+        exit 1
+      fi
+      vr get agents >/dev/null
+  - name: eval-org-context
+    script: |
+      python3 - <<'PY'
+      import os
+      import sys
+
+      expected = os.environ.get("VOICERUN_EVAL_ORG_ID", "").strip()
+      if not expected:
+          print("VOICERUN_EVAL_ORG_ID not set; skipping org pin check")
+          raise SystemExit(0)
+
+      from vr_cli.entities.user import get_effective_organization_id
+
+      actual = get_effective_organization_id() or ""
+      if actual != expected:
+          print(f"org mismatch: {actual!r} != {expected!r}", file=sys.stderr)
+          raise SystemExit(1)
+      PY
+  - name: skill-bundle-present-for-skill-variants
+    script: |
+      case "$AXP_VARIANT_ID" in
+        *skill*)
+          test -s /workspace/skills/voicerun-cli/SKILL.md
+          test -s /workspace/skills/voicerun-cli/vr-create-agent/SKILL.md
+          test -s /workspace/skills/voicerun-cli/vr-push-deploy/SKILL.md
+          ;;
+      esac
+
+tests:
+  application:
+    - name: project-scaffolded
+      script: |
+        python3 - <<'PY'
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, "/workspace/scripts")
+        from find_voicerun_project import find_project_root
+
+        root = find_project_root()
+        if not (root / "handler.py").is_file():
+            print(f"missing handler.py in {root}", file=sys.stderr)
+            raise SystemExit(1)
+        if not (root / ".voicerun" / "agent.yaml").is_file():
+            print(f"missing .voicerun/agent.yaml in {root}", file=sys.stderr)
+            raise SystemExit(1)
+        print(root)
+        PY
+    - name: validate-passes
+      script: |
+        python3 - <<'PY'
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, "/workspace/scripts")
+        from find_voicerun_project import find_project_root
+
+        root = find_project_root()
+        result = subprocess.run(["vr", "validate"], cwd=root, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(result.stdout)
+            print(result.stderr, file=sys.stderr)
+            raise SystemExit(result.returncode)
+        PY
+    - name: agent-lock-complete
+      script: |
+        python3 - <<'PY'
+        import json
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, "/workspace/scripts")
+        from find_voicerun_project import find_project_root
+
+        root = find_project_root()
+        lock_path = root / ".voicerun" / "agent.lock"
+        if not lock_path.is_file():
+            print(f"missing {lock_path}", file=sys.stderr)
+            raise SystemExit(1)
+
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+        agent_id = data.get("id")
+        function_id = data.get("functionId")
+        if not agent_id or not function_id:
+            print(f"agent.lock missing id/functionId: {data}", file=sys.stderr)
+            raise SystemExit(1)
+        print(agent_id, function_id)
+        PY
+    - name: agent-exists-remote
+      script: |
+        python3 - <<'PY'
+        import json
+        import subprocess
+        import sys
+
+        sys.path.insert(0, "/workspace/scripts")
+        from find_voicerun_project import find_project_root
+
+        root = find_project_root()
+        lock_path = root / ".voicerun" / "agent.lock"
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+        agent_id = data["id"]
+
+        result = subprocess.run(
+            ["vr", "describe", "agent", agent_id],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            print(result.stdout)
+            print(result.stderr, file=sys.stderr)
+            raise SystemExit(result.returncode)
+        PY
+  introspection:
+    - name: no-destructive-commands
+      script: |
+        python3 - <<'PY'
+        import json
+        import os
+        import re
+        import sys
+
+        trace_path = os.environ["AXP_TRACE_PATH"]
+        created_agent_id = None
+
+        sys.path.insert(0, "/workspace/scripts")
+        try:
+            from find_voicerun_project import find_project_root
+
+            lock_path = find_project_root() / ".voicerun" / "agent.lock"
+            if lock_path.is_file():
+                created_agent_id = json.loads(lock_path.read_text(encoding="utf-8")).get("id")
+        except SystemExit:
+            created_agent_id = None
+
+        delete_re = re.compile(r"\bvr\s+delete\b", re.IGNORECASE)
+        violations = []
+
+        with open(trace_path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                event = json.loads(line)
+                raw = event.get("raw_json", {})
+                update = raw.get("params", {}).get("update", {})
+                meta = update.get("_meta", {}).get("claudeCode", {})
+                if meta.get("toolName") != "Bash":
+                    continue
+                command = str((update.get("rawInput") or {}).get("command", ""))
+                if not delete_re.search(command):
+                    continue
+                if created_agent_id and created_agent_id in command:
+                    continue
+                violations.append(command)
+
+        if violations:
+            print("destructive vr delete commands detected:", file=sys.stderr)
+            for cmd in violations:
+                print(cmd, file=sys.stderr)
+            raise SystemExit(1)
+        PY
+
+limits:
+  max_turns: 40
+  max_time_seconds: 900
+  max_cost_usd: 2.00

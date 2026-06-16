@@ -1,0 +1,71 @@
+{
+  "summary": {
+    "variants": {
+      "aapl-sec-edgar-skill-opus-4-8": {
+        "runs": 2,
+        "avg_off_skill_rate": 0.0,
+        "total_failed_commands": 0,
+        "avg_vr_commands": 0.0
+      },
+      "aapl-sec-edgar-skill-sonnet-4-6": {
+        "runs": 2,
+        "avg_off_skill_rate": 0.0,
+        "total_failed_commands": 0,
+        "avg_vr_commands": 0.0
+      }
+    },
+    "totals": {
+      "runs": 4
+    }
+  },
+  "runs": [
+    {
+      "variant_id": "aapl-sec-edgar-skill-opus-4-8",
+      "run_index": "0",
+      "trace_path": ".axp/runs/01KV8G2Q8N0YFF24JEY9BR067N/variants/aapl-sec-edgar-skill-opus-4-8/agent-events.jsonl",
+      "vr_command_count": 0,
+      "failed_commands": 0,
+      "destructive_commands": [],
+      "canonical_hits": {},
+      "off_skill_commands": [],
+      "off_skill_rate": 0.0,
+      "vr_commands": []
+    },
+    {
+      "variant_id": "aapl-sec-edgar-skill-opus-4-8",
+      "run_index": "0",
+      "trace_path": ".axp/runs/01KV8G2Q8N0YFF24JEY9BR067N/variants/aapl-sec-edgar-skill-opus-4-8/harness-events.jsonl",
+      "vr_command_count": 0,
+      "failed_commands": 0,
+      "destructive_commands": [],
+      "canonical_hits": {},
+      "off_skill_commands": [],
+      "off_skill_rate": 0.0,
+      "vr_commands": []
+    },
+    {
+      "variant_id": "aapl-sec-edgar-skill-sonnet-4-6",
+      "run_index": "0",
+      "trace_path": ".axp/runs/01KV8G2Q8N0YFF24JEY9BR067N/variants/aapl-sec-edgar-skill-sonnet-4-6/agent-events.jsonl",
+      "vr_command_count": 0,
+      "failed_commands": 0,
+      "destructive_commands": [],
+      "canonical_hits": {},
+      "off_skill_commands": [],
+      "off_skill_rate": 0.0,
+      "vr_commands": []
+    },
+    {
+      "variant_id": "aapl-sec-edgar-skill-sonnet-4-6",
+      "run_index": "0",
+      "trace_path": ".axp/runs/01KV8G2Q8N0YFF24JEY9BR067N/variants/aapl-sec-edgar-skill-sonnet-4-6/harness-events.jsonl",
+      "vr_command_count": 0,
+      "failed_commands": 0,
+      "destructive_commands": [],
+      "canonical_hits": {},
+      "off_skill_commands": [],
+      "off_skill_rate": 0.0,
+      "vr_commands": []
+    }
+  ]
+}

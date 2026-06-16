@@ -1,0 +1,7 @@
+.env
+.axp/
+.cursor/
+reports/command-chain.json
+__pycache__/
+*.pyc
+.DS_Store
