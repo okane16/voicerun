@@ -19,8 +19,8 @@ flow:
     Scaffold a new VoiceRun project, validate it, and push it to VoiceRun.
 
     Requirements:
-    - Authenticate only if needed (`vr signin --api-key "$VOICERUN_API_KEY"` is
-      already run in setup when the key is present).
+    - Authenticate only if needed (`vr signin` runs in setup checks when
+      `VOICERUN_API_KEY` is injected).
     - Create a unique project directory name prefixed with `axp-eval-` and a
       short suffix derived from AXP_VARIANT_ID and AXP_RUN_INDEX.
     - Run `vr init <project-name> --yes` using the default template. Do not edit
@@ -44,6 +44,9 @@ files:
   - name: analyze-command-chain
     source: ../scripts/analyze-command-chain.py
     dest: scripts/analyze-command-chain.py
+  - name: voicerun-cli-wheels
+    source: ../vendor/voicerun-cli-linux
+    dest: vendor/voicerun-cli
 
 matrix:
   variant:
@@ -52,12 +55,20 @@ matrix:
       overrides:
         setup: &voicerun_base_setup |
           set -euo pipefail
-          python3 -m pip install --quiet 'voicerun-cli==1.6.0'
-          command -v vr >/dev/null
-          vr --version | grep -q '1.6.0'
-          if [ -n "${VOICERUN_API_KEY:-}" ]; then
-            vr signin --api-key "$VOICERUN_API_KEY"
+          if ! python3 -m pip --version >/dev/null 2>&1; then
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-pip
           fi
+          for py in python3.12 python3.11 python3; do
+            if command -v "$py" >/dev/null; then
+              if "$py" -m pip install --break-system-packages --no-index \
+                  --find-links=/workspace/vendor/voicerun-cli voicerun-cli==1.6.0 2>/dev/null; then
+                exit 0
+              fi
+              "$py" -m pip install --break-system-packages voicerun-cli==1.6.0 && exit 0
+            fi
+          done
+          exit 1
     - id: baseline-opus-4-8
       tag: baseline-opus-4-8
       overrides:
@@ -66,40 +77,37 @@ matrix:
     - id: skill-opus-4-6
       tag: skill-opus-4-6
       overrides:
-        setup: &voicerun_skill_setup |
-          set -euo pipefail
-          python3 -m pip install --quiet 'voicerun-cli==1.6.0'
-          command -v vr >/dev/null
-          vr --version | grep -q '1.6.0'
-          if [ -n "${VOICERUN_API_KEY:-}" ]; then
-            vr signin --api-key "$VOICERUN_API_KEY"
-          fi
-          test -s /workspace/skills/voicerun-cli/SKILL.md
-          test -s /workspace/skills/voicerun-cli/vr-create-agent/SKILL.md
-          test -s /workspace/skills/voicerun-cli/vr-push-deploy/SKILL.md
+        setup: *voicerun_base_setup
     - id: skill-opus-4-8
       tag: skill-opus-4-8
       overrides:
         model: claude-opus-4-8
-        setup: *voicerun_skill_setup
+        setup: *voicerun_base_setup
 
 model: claude-opus-4-6
+
+secrets:
+  - VOICERUN_API_KEY
 
 setup_checks:
   - name: runtime-tools-available
     script: |
+      export PATH="${HOME}/.local/bin:${PATH}"
       command -v python3 >/dev/null
       command -v vr >/dev/null
   - name: voicerun-cli-version-pinned
     script: |
+      export PATH="${HOME}/.local/bin:${PATH}"
       vr --version | grep -q '1.6.0'
   - name: voicerun-auth-works
     script: |
+      export PATH="${HOME}/.local/bin:${PATH}"
       set -e
       if [ -z "${VOICERUN_API_KEY:-}" ]; then
         echo "VOICERUN_API_KEY is not set" >&2
         exit 1
       fi
+      vr signin --api-key "$VOICERUN_API_KEY"
       vr get agents >/dev/null
   - name: eval-org-context
     script: |
