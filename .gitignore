@@ -2,7 +2,6 @@
 .axp/
 .cursor/
 reports/command-chain.json
-vendor/voicerun-cli/
 __pycache__/
 *.pyc
 .DS_Store

@@ -44,9 +44,6 @@ files:
   - name: analyze-command-chain
     source: ../scripts/analyze-command-chain.py
     dest: scripts/analyze-command-chain.py
-  - name: voicerun-cli-wheels
-    source: ../vendor/voicerun-cli-linux
-    dest: vendor/voicerun-cli
 
 matrix:
   variant:
@@ -59,16 +56,9 @@ matrix:
             apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-pip
           fi
-          for py in python3.12 python3.11 python3; do
-            if command -v "$py" >/dev/null; then
-              if "$py" -m pip install --break-system-packages --no-index \
-                  --find-links=/workspace/vendor/voicerun-cli voicerun-cli==1.6.0 2>/dev/null; then
-                exit 0
-              fi
-              "$py" -m pip install --break-system-packages voicerun-cli==1.6.0 && exit 0
-            fi
-          done
-          exit 1
+          python3 -m pip install --break-system-packages 'voicerun-cli==1.6.0'
+          command -v vr >/dev/null
+          vr --version | grep -q '1.6.0'
     - id: baseline-opus-4-8
       tag: baseline-opus-4-8
       overrides:
